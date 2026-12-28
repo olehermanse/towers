@@ -199,7 +199,7 @@ class Game {
     }
   }
 
-  fill_distances(c: number, r: number, distance: number) {
+  fill_distances(c: number, r: number, distance: number, tiles = this.tiles) {
     console.assert(Number.isInteger(c));
     console.assert(Number.isInteger(r));
     console.assert(Number.isInteger(distance));
@@ -207,7 +207,7 @@ class Game {
     if (this.is_outside(c, r)) {
       return;
     }
-    const tile = this.tiles[c][r];
+    const tile = tiles[c][r];
     if (tile === null) {
       // Good, we will record distance
     } else if (Number.isInteger(tile)) {
@@ -227,14 +227,25 @@ class Game {
     }
 
     if (tile === null || Number.isInteger(tile)) {
-      this.tiles[c][r] = distance;
+      tiles[c][r] = distance;
     } else {
       console.assert(tile === "goal");
     }
-    this.fill_distances(c - 1, r, distance + 1);
-    this.fill_distances(c, r + 1, distance + 1);
-    this.fill_distances(c, r - 1, distance + 1);
-    this.fill_distances(c + 1, r, distance + 1);
+    this.fill_distances(c - 1, r, distance + 1, tiles);
+    this.fill_distances(c, r + 1, distance + 1, tiles);
+    this.fill_distances(c, r - 1, distance + 1, tiles);
+    this.fill_distances(c + 1, r, distance + 1, tiles);
+  }
+
+  private can_reroute(c: number, r: number): boolean {
+    // Try blocking this tile without disturbing the live path or enemies.
+    const tiles = this.tiles.map((column) =>
+      column.map((tile) => (tile === "path" ? null : tile)),
+    );
+    tiles[c][r] = "wall";
+    this.fill_distances(this.goal.c, this.goal.r, 0, tiles);
+    // Spawn is on the left wall and has only one exit.
+    return Number.isInteger(tiles[this.spawn.c + 1][this.spawn.r]);
   }
 
   get_distance(c: number, r: number) {
@@ -441,6 +452,9 @@ class Game {
     if (this.is_outside(c, r)) {
       return false;
     }
+    if (this.is_path(c, r)) {
+      return this.paused && this.can_reroute(c, r);
+    }
     if (this.is_empty(c, r)) {
       return true;
     }
@@ -471,9 +485,7 @@ class Game {
       return null;
     }
     if (this.can_place(c, r, card.name)) {
-      if (this.paused || !this.is_path(c, r)) {
-        return this.place_tower(c, r, card);
-      }
+      return this.place_tower(c, r, card);
     }
     return null;
   }

@@ -58,6 +58,31 @@ describe("Game", () => {
       expect(game.towers.length).toBe(1);
     });
   });
+  describe("can_place()", () => {
+    test("rejects a tile that would cut off the only route", () => {
+      const game = new Game(5, 3);
+      expect(game.can_place(2, 1, "Gun tower")).toBe(false);
+      expect(game.grid_click(2, 1, "Gun tower")).toBeNull();
+    });
+    test("allows a detour without changing the path until the click", () => {
+      const game = new Game(5, 5);
+      const path = game.path;
+      const tiles = game.tiles.map((column) => column.slice());
+      const { c, r } = path.find((p) => p.c === 2);
+      expect(game.can_place(c, r, "Gun tower")).toBe(true);
+      expect(game.path).toBe(path);
+      expect(game.tiles).toEqual(tiles);
+      expect(game.grid_click(c, r, "Gun tower")).not.toBeNull();
+      expect(game.path).not.toContainEqual({ c, r });
+    });
+    test("rejects even a reroutable path tile during a wave", () => {
+      const game = new Game(5, 5);
+      const { c, r } = game.path.find((p) => p.c === 2);
+      game.paused = false;
+      expect(game.can_place(c, r, "Gun tower")).toBe(false);
+      expect(game.grid_click(c, r, "Gun tower")).toBeNull();
+    });
+  });
   describe("grid_click()", () => {
     test("places a tower", () => {
       let game = new Game(5, 5);

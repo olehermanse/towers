@@ -5,7 +5,7 @@ import * as Draw from "@olehermanse/utils/draw.js";
 import { Painter } from "./painter";
 import { UI } from "./ui";
 import { UITooltip } from "../libdraw/ui_elements";
-import { BG, FG, GREY } from "@olehermanse/utils/colors.js";
+import { BG, FG, GREY, RED } from "@olehermanse/utils/colors.js";
 import type { Callback, CR, XY } from "@olehermanse/utils";
 
 class CanvasManager {
@@ -30,6 +30,7 @@ class CanvasManager {
   ui: UI;
   space_pressed: boolean;
   preview: Tower;
+  preview_valid: boolean;
   mouse: XY;
   tooltip: UITooltip;
 
@@ -81,6 +82,7 @@ class CanvasManager {
     this.ui.refresh(this.game);
     this.space_pressed = false;
     this.preview = null;
+    this.preview_valid = false;
     this.mouse = null;
     this.tooltip = null;
   }
@@ -187,7 +189,18 @@ class CanvasManager {
       return;
     }
     ctx.globalAlpha = 0.3;
-    let pos = this.grid_to_canvas(this.preview);
+    const pos = this.grid_to_canvas(this.preview);
+    if (!this.preview_valid) {
+      this.painter.paint(this.preview);
+      ctx.globalAlpha = 1.0;
+      const { x, y } = pos;
+      const radius = this.grid_size * 0.4;
+      const d = radius / Math.SQRT2;
+      const width = this.line_width * 1.5;
+      Draw.circle(ctx, x, y, radius, "rgba(255,0,0,0.2)", RED, width);
+      Draw.line(ctx, x - d, y + d, x + d, y - d, RED, width);
+      return;
+    }
     let r = this.grid_size * this.preview.range;
     Draw.circle(ctx, pos.x, pos.y, r, null, "black", this.line_width);
     this.painter.paint(this.preview, { draw_price: true });
@@ -287,22 +300,26 @@ class CanvasManager {
       r = this.preview.r;
     }
 
-    if (!this.game.can_place(c, r, name)) {
+    if (this.game.is_outside(c, r) || this.game.tiles[c][r] === "wall") {
       this.preview = null;
       return;
     }
 
+    this.preview_valid = this.game.can_place(c, r, name);
+    const position = cr(c, r);
+    const price = this.game.price(name, position);
     if (this.preview === null) {
-      this.preview = new Tower(c, r, name, this.game.price(name));
+      this.preview = new Tower(c, r, name, price);
     } else {
       this.preview.r = r;
       this.preview.c = c;
-      this.preview.price = this.game.price(name, cr(c, r));
+      this.preview.price = price;
     }
 
-    if (this.game.has_tower(c, r) && this.game.tiles[c][r].name === name) {
-      this.preview.level = this.game.tiles[c][r].level + 1;
-      this.preview.rotation = this.game.tiles[c][r].rotation;
+    const tower = this.game.get_tower(position);
+    if (this.preview_valid && tower?.name === name) {
+      this.preview.level = tower.level + 1;
+      this.preview.rotation = tower.rotation;
       return;
     }
     this.preview.rotation = Math.PI / 2;
